@@ -18,4 +18,7 @@ export enum SdkTelemetryFeature {
 
   /** Retries enabled on the client. */
   RETRY_CONFIG = 'rc',
+
+  /** Custom AuthProvider configured instead of an API key. */
+  AUTH_PROVIDER = 'ap',
 }

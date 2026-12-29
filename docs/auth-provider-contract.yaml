@@ -1,0 +1,290 @@
+# Chargebee SDK — Auth Provider Contract
+#
+# Single source of truth for pluggable request authentication across the
+# Chargebee server-side SDKs (Node, Java, PHP, Python, Ruby, .NET, Go).
+#
+# Every SDK MUST expose the same port (AuthProvider), the same building blocks,
+# and produce byte-identical DPoP proofs and client assertions for the test
+# vectors at the end. Names below are the Node names; other SDKs use their
+# language's casing (see `languages`).
+#
+# Design: one auth path. The `apiKey` option is an adapter that builds an
+# ApiKeyAuthProvider, so the request pipeline only ever talks to AuthProvider.
+# Token-based schemes are composed from a TokenSource (where tokens come from)
+# and a TokenPresenter (how a token goes on the wire), so a new grant or a new
+# presentation adds one class and touches nothing else.
+#
+# Refs:
+#   - OAuth 2.0 client credentials: https://www.rfc-editor.org/rfc/rfc6749#section-4.4
+#   - Client authentication (JWT):  https://www.rfc-editor.org/rfc/rfc7523#section-2.2
+#   - DPoP:                         https://www.rfc-editor.org/rfc/rfc9449
+#   - JWK thumbprint:               https://www.rfc-editor.org/rfc/rfc7638
+
+schema_version: 1
+
+# --------------------------------------------------------------------------
+# The port the request pipeline calls.
+# --------------------------------------------------------------------------
+auth_provider:
+  config_option: authProvider       # mutually exclusive with apiKey
+  default_when_absent: ApiKeyAuthProvider(apiKey)   # HTTP Basic, as before
+  # Providers are built by named factory functions (no namespace objects, no
+  # registries): apiKeyAuth, oauthClientCredentials, dpopAuth. Names per SDK
+  # are under `languages.*.factories`.
+  keep_by_reference: true           # never deep-clone or deep-merge (same rule as telemetryAdapter)
+  methods:
+    - name: authorize
+      signature: authorize(request, context) -> headers
+      called: on every attempt, retries included
+      result: headers that replace the default Authorization header
+      on_error: the call fails with that error; it is not retried by retryConfig
+    - name: onChallenge
+      optional: true
+      signature: onChallenge(request, response, context) -> retry | fail
+      called: only on HTTP 401, at most once per request
+      retry: call authorize again and resend the request once
+      fail: return the 401 to the caller as usual
+      resend_is_not_a_retry: true   # does not count against retryConfig.maxRetries
+      resend_logged: true           # debug log: "Resending once with renewed credentials."
+  types:
+    AuthRequest:
+      method: upper-case HTTP method
+      url: full request URL, query string included
+    AuthResponse:
+      status: HTTP status
+      headers: response headers (case-insensitive lookup)
+    AuthContext:
+      send: sends a request through the client's own HTTP client and timeout
+      log: writes to the SDK debug log (no-op unless debug logs are on)
+      retry: the client's retryConfig with defaults applied
+
+# --------------------------------------------------------------------------
+# Building blocks for token-based providers.
+# --------------------------------------------------------------------------
+building_blocks:
+  TokenSource:
+    methods: ['token(context) -> AccessToken', 'invalidate?(token)']
+    implementations: [ClientCredentialsTokenSource, DpopTokenSource]
+  TokenPresenter:
+    methods:
+      - 'present(token, request) -> headers'
+      - 'onChallenge?(request, response) -> retry | fail | none'
+    implementations:
+      - BearerPresenter: "Authorization: Bearer <token>"
+      - DpopPresenter:   'Authorization: DPoP <token>, plus DPoP: <proof>'
+  ClientAuthenticator:
+    methods: ['apply(tokenRequest)']
+    implementations:
+      - clientSecretBasic: RFC 6749 §2.3.1 — id and secret form-urlencoded, then Basic
+      - clientSecretPost:  client_id and client_secret in the form body
+      - privateKeyJwt:     RFC 7523 client_assertion (ES256 for P-256 keys, RS256 for RSA)
+  TokenAuthProvider:
+    composes: [TokenSource, TokenPresenter]
+    on_challenge: >-
+      Ask the presenter first (a DPoP nonce challenge resends with the same
+      token). Otherwise invalidate the token the request used and resend once.
+  CachedTokenSource:
+    decorates: TokenSource
+    renew_before_expiry_default_ms: 300000      # capped at half the token lifetime
+    single_flight: true                          # one renewal at a time, shared by callers
+    initial_token: optional
+    store: optional TokenStore                   # adopt a newer stored token before renewing
+    on_rate_limited_renewal: >-
+      If renewal gets HTTP 429 while the current token is still valid, keep
+      using it and do not try again before Retry-After (30 s when absent).
+  TokenStore:
+    methods: ['load() -> AccessToken | null', 'save(token)']
+    failures: logged and ignored
+  AccessToken:
+    value: string
+    expiresAt: optional, Unix seconds
+
+# --------------------------------------------------------------------------
+# DPoP (RFC 9449).
+# --------------------------------------------------------------------------
+dpop:
+  key: EC P-256 (ES256)
+  thumbprint: RFC 7638 SHA-256, base64url; tokens carry it as cnf.jkt
+  proof:
+    header: {typ: dpop+jwt, alg: ES256, jwk: "public JWK {kty, crv, x, y}"}
+    claims_in_order: [htm, htu, iat, jti, ath, nonce]
+    htm: upper-case HTTP method
+    htu: request URL without query and fragment
+    iat: Unix seconds
+    jti: unique per proof (UUID v4)
+    ath: base64url(SHA-256(access token)); only when presenting an access token
+    nonce: only when the server has sent one
+    signature: raw R || S (64 bytes), base64url — not DER
+  nonce_challenges:
+    token_endpoint: HTTP 400, error=use_dpop_nonce, DPoP-Nonce header
+    resource_server: HTTP 401, WWW-Authenticate error="use_dpop_nonce", DPoP-Nonce header
+    handling: remember the nonce per origin and resend once with it
+  token_request: POST to the token URL with a DPoP proof and no body
+
+# --------------------------------------------------------------------------
+# Token endpoint exchange (shared by every TokenSource).
+# --------------------------------------------------------------------------
+token_endpoint:
+  transport: AuthContext.send               # the client's HTTP client and timeout
+  url_rule: https only; http allowed for localhost, 127.0.0.1 and [::1]
+  request_headers: {Accept: application/json}
+  form_content_type: application/x-www-form-urlencoded
+  response_fields:                          # first present name wins
+    access_token: [access_token, accessToken]
+    expires_in:   [expires_in, expiresIn]               # seconds from now
+    expires_at:   [expires_at, expiresAt, tokenExpiresAt] # Unix seconds
+  retry:
+    follows: retryConfig                    # off by default, like API calls
+    on_429: retry after Retry-After (seconds) when retries are enabled and the header is present
+    on_retry_on_statuses: exponential backoff delayMs * 2^attempt + jitter(0..100 ms)
+    otherwise: fail with AuthError
+
+# --------------------------------------------------------------------------
+# Errors.
+# --------------------------------------------------------------------------
+errors:
+  class: AuthError
+  fields_like: ChargebeeError                # same field names as API errors
+  fields:
+    message: the token endpoint's error_description or message, verbatim
+    api_error_code: the endpoint's error, api_error_code or error_code; else an SDK code
+    type: endpoint's type when present; else authentication_error
+    http_status_code: the endpoint's status (absent for local failures)
+    headers: the endpoint's response headers (null for local failures)
+  sdk_codes:
+    invalid_auth_config: bad options, missing environment variables, unsupported key
+    token_endpoint_unreachable: network failure reaching the token endpoint
+    invalid_token_response: refused without a code, or answered without an access token
+    token_rate_limited: HTTP 429 without a code
+
+# --------------------------------------------------------------------------
+# Configuration, environment and import paths per SDK.
+# --------------------------------------------------------------------------
+environment:                                 # same names in every SDK
+  CHARGEBEE_SITE: site name
+  CHARGEBEE_DPOP_KEY: private key as JWK JSON or PEM
+  CHARGEBEE_DPOP_TOKEN_URL: token endpoint
+  CHARGEBEE_HOST_SUFFIX: optional API host suffix, as the hostSuffix option
+
+languages:
+  # Import paths mirror the telemetry layout: core types in the main package,
+  # crypto-dependent schemes in their own subpath so platform builds without
+  # a crypto library still load the core.
+  node:
+    status: implemented
+    option: authProvider
+    core: chargebee                          # apiKeyAuth, AuthError, TokenAuthProvider, CachedTokenSource
+    subpaths: [chargebee/auth/oauth, chargebee/auth/dpop]
+    factories:
+      api_key: apiKeyAuth(apiKey)                                  # chargebee
+      oauth_client_credentials: oauthClientCredentials(options)    # chargebee/auth/oauth
+      client_authenticators: [clientSecretBasic, clientSecretPost, privateKeyJwt]
+      dpop: dpopAuth(options)                                      # chargebee/auth/dpop
+    env_helper: dpopConfigFromEnv()
+  python:
+    status: proposed
+    option: auth_provider
+    subpaths: [chargebee.auth.oauth, chargebee.auth.dpop]
+    factories: [api_key_auth, oauth_client_credentials, client_secret_basic, client_secret_post, private_key_jwt, dpop_auth]
+    env_helper: dpop_config_from_env()
+  ruby:
+    status: proposed
+    option: auth_provider
+    subpaths: ['ChargeBee::Auth::OAuth', 'ChargeBee::Auth::Dpop']
+    factories: [api_key_auth, oauth_client_credentials, client_secret_basic, client_secret_post, private_key_jwt, dpop_auth]   # module functions
+    env_helper: dpop_config_from_env
+  php:
+    status: proposed
+    option: authProvider
+    subpaths: ['Chargebee\Auth\OAuth', 'Chargebee\Auth\Dpop']
+    factories: [apiKeyAuth, oauthClientCredentials, clientSecretBasic, clientSecretPost, privateKeyJwt, dpopAuth]   # namespaced functions
+    env_helper: dpopConfigFromEnv()
+  java:
+    status: proposed
+    option: authProvider(AuthProvider)       # client builder
+    subpaths: [com.chargebee.auth.oauth, com.chargebee.auth.dpop]
+    factories: [ApiKeyAuth.of, OAuthClientCredentials.builder, ClientSecretBasic.of, ClientSecretPost.of, PrivateKeyJwt.of, DpopAuth.builder]   # static factories
+    env_helper: DpopConfig.fromEnv()
+  dotnet:
+    status: proposed
+    option: AuthProvider
+    subpaths: [ChargeBee.Auth.OAuth, ChargeBee.Auth.Dpop]
+    factories: [ApiKeyAuth.Create, OAuthClientCredentials.Create, ClientSecretBasic.Create, ClientSecretPost.Create, PrivateKeyJwt.Create, DpopAuth.Create]   # static factories
+    env_helper: DpopConfig.FromEnv()
+  go:
+    status: proposed
+    option: AuthProvider
+    subpaths: [chargebee/auth/oauth, chargebee/auth/dpop]
+    factories: [chargebee.APIKeyAuth, oauth.ClientCredentials, oauth.ClientSecretBasic, oauth.ClientSecretPost, oauth.PrivateKeyJWT, dpop.Auth]   # package-qualified
+    env_helper: dpop.ConfigFromEnv()
+
+telemetry:
+  feature_code: ap                           # x-chargebee-sdk-telemetry, when authProvider is set
+  never_record: [authorization_header, dpop_proof, access_token, client_secret, client_assertion]
+
+# --------------------------------------------------------------------------
+# Composable future sources (no changes to the port).
+# --------------------------------------------------------------------------
+future_sources:
+  refresh_token: a TokenSource that redeems a refresh token; wrap it in CachedTokenSource
+  dynamic_client_registration: >-
+    Obtains client credentials once (RFC 7591), keeps them in a store, then
+    feeds a ClientCredentialsTokenSource.
+
+# --------------------------------------------------------------------------
+# Test vectors. Freeze the clock at `iat` and the proof id at `jti`; every
+# SDK MUST reproduce the header and payload segments byte for byte and produce
+# a signature that verifies with `public_jwk`.
+# --------------------------------------------------------------------------
+test_vectors:
+  key:
+    note: TEST KEY — published for these vectors only; never use it anywhere else
+    private_jwk:
+      kty: EC
+      crv: P-256
+      x: 1RMBZ-XrrnWq0PaM7a2ssIvm2p2Mue7P3lZif4HJ-NI
+      y: NpEssN_QaWcHaVhEpx9zFpuHorWVAoXTwwt8suD8UHU
+      d: wAShF4msEesboSB_ncHPavEn3QkM4lLZIzcr6WaNCqo
+    jkt: jIMGIIf-g9lX4v6y_Y_L0DFtHEuTqDt2yMGc4ozW4QY
+  iat: 1767225600
+  jti: vector-jti-0001
+
+  rfc_checks:
+    - name: RFC 9449 §7.1 ath example
+      access_token: Kz~8mXK1EalYznwH-LC-1fBAo.4Ljp~zsPE_NeO.gxU
+      ath: fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEo
+    - name: RFC 7638 §3.1 RSA thumbprint example
+      jwk_thumbprint: NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs
+
+  api_proof:
+    input:
+      method: get                            # SDK upper-cases it
+      url: https://acme.chargebee.com/api/v2/customers?limit=1#top
+      access_token: test-access-token
+    ath: WXSA1LYsphIZPxnnP-TMOtF_C_nPwWp8v0tQZBMcSAU
+    header_b64: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiMVJNQlotWHJybldxMFBhTTdhMnNzSXZtMnAyTXVlN1AzbFppZjRISi1OSSIsInkiOiJOcEVzc05fUWFXY0hhVmhFcHg5ekZwdUhvcldWQW9YVHd3dDhzdUQ4VUhVIn19
+    payload_b64: eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FjbWUuY2hhcmdlYmVlLmNvbS9hcGkvdjIvY3VzdG9tZXJzIiwiaWF0IjoxNzY3MjI1NjAwLCJqdGkiOiJ2ZWN0b3ItanRpLTAwMDEiLCJhdGgiOiJXWFNBMUxZc3BoSVpQeG5uUC1UTU90Rl9DX25Qd1dwOHYwdFFaQk1jU0FVIn0
+    payload: '{"htm":"GET","htu":"https://acme.chargebee.com/api/v2/customers","iat":1767225600,"jti":"vector-jti-0001","ath":"WXSA1LYsphIZPxnnP-TMOtF_C_nPwWp8v0tQZBMcSAU"}'
+
+  token_proof_with_nonce:
+    input:
+      method: POST
+      url: https://auth.example.com/token
+      nonce: server-nonce-1
+    payload_b64: eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL3Rva2VuIiwiaWF0IjoxNzY3MjI1NjAwLCJqdGkiOiJ2ZWN0b3ItanRpLTAwMDEiLCJub25jZSI6InNlcnZlci1ub25jZS0xIn0
+    payload: '{"htm":"POST","htu":"https://auth.example.com/token","iat":1767225600,"jti":"vector-jti-0001","nonce":"server-nonce-1"}'
+
+  private_key_jwt:
+    input:
+      client_id: client-1
+      token_url: https://auth.example.com/token
+    client_assertion_type: urn:ietf:params:oauth:client-assertion-type:jwt-bearer
+    header_b64: eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9
+    payload_b64: eyJpc3MiOiJjbGllbnQtMSIsInN1YiI6ImNsaWVudC0xIiwiYXVkIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29tL3Rva2VuIiwiaWF0IjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU2NjAsImp0aSI6InZlY3Rvci1qdGktMDAwMSJ9
+    payload: '{"iss":"client-1","sub":"client-1","aud":"https://auth.example.com/token","iat":1767225600,"exp":1767225660,"jti":"vector-jti-0001"}'
+
+  client_secret_basic:
+    input:
+      client_id: 'client:1'
+      client_secret: 's&cret /'
+    authorization: Basic Y2xpZW50JTNBMTpzJTI2Y3JldCslMkY=
