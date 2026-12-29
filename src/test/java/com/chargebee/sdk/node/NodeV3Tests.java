@@ -25,7 +25,7 @@ public class NodeV3Tests extends LanguageTests {
   void shouldCreateApiEndpointsFile() throws IOException {
     var spec = buildSpec().done();
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -59,7 +59,7 @@ public class NodeV3Tests extends LanguageTests {
     var spec = buildSpec().withResources(subscription, contract_term).done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -98,7 +98,7 @@ public class NodeV3Tests extends LanguageTests {
     var spec = buildSpec().withResources(subscription, subscription_preview).done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -134,7 +134,7 @@ public class NodeV3Tests extends LanguageTests {
     var spec = buildSpec().withResources(subscription, subscription_preview).done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -172,7 +172,7 @@ public class NodeV3Tests extends LanguageTests {
     var spec = buildSpec().withResources(subscription, contract_term, credit_note_estimate).done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -227,7 +227,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -292,7 +292,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -337,7 +337,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -384,7 +384,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -437,7 +437,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -490,7 +490,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -559,7 +559,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -624,7 +624,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -676,7 +676,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",
@@ -717,10 +717,10 @@ public class NodeV3Tests extends LanguageTests {
     var spec = buildSpec().done();
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
 
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertCreateDirectoryFileOp(fileOps.get(4), "/node/lib", "/telemetry");
 
-    var typesFile = assertTelemetryWriteFileOp(fileOps.get(5), "/node/lib/telemetry", "types.ts");
+    var typesFile = assertWriteStringContent(fileOps.get(5), "/node/lib/telemetry", "types.ts");
     assertThat(typesFile).contains("export const CHARGEBEE_SDK_NAME = 'chargebee-node';");
     // Chargebee custom request headers are captured as OTel span attributes by prefix, so
     // new chargebee-* headers are picked up without an SDK upgrade, while the PII-bearing
@@ -739,14 +739,14 @@ public class NodeV3Tests extends LanguageTests {
         .contains("requestHeaders?: Record<string, string | number>;");
 
     var parserFile =
-        assertTelemetryWriteFileOp(
+        assertWriteStringContent(
             fileOps.get(6), "/node/lib/telemetry", "chargebeeTelemetryHeaderParser.ts");
     assertThat(parserFile)
         .contains("export function parseChargebeeTelemetryHeaderToSpanAttributes(")
         .contains("export function parseScalarValue(");
 
     var adapterFile =
-        assertTelemetryWriteFileOp(fileOps.get(7), "/node/lib/telemetry", "TelemetryAdapter.ts");
+        assertWriteStringContent(fileOps.get(7), "/node/lib/telemetry", "TelemetryAdapter.ts");
     assertThat(adapterFile)
         .contains("export function buildRequestHeaderSpanAttributes(")
         .contains("if (name == null || value === undefined || value === null)")
@@ -758,7 +758,7 @@ public class NodeV3Tests extends LanguageTests {
         .contains("export function extractResponseHeaders(")
         .contains("...buildRequestHeaderSpanAttributes(input.requestHeaders),");
 
-    var indexFile = assertTelemetryWriteFileOp(fileOps.get(8), "/node/lib/telemetry", "index.ts");
+    var indexFile = assertWriteStringContent(fileOps.get(8), "/node/lib/telemetry", "index.ts");
     assertThat(indexFile)
         .contains("CHARGEBEE_SDK_NAME,")
         .contains("HTTP_RESPONSE_HEADER_ATTRIBUTE_PREFIX,")
@@ -768,33 +768,35 @@ public class NodeV3Tests extends LanguageTests {
         .contains("buildRequestHeaderSpanAttributes,")
         .contains("getResponseHeaderValueIgnoreCase,");
 
-    assertTelemetryWriteFileOp(fileOps.get(9), "/node/lib/telemetry", "otel.ts");
+    assertWriteStringContent(fileOps.get(9), "/node/lib/telemetry", "otel.ts");
 
     var sdkHeaderFile =
-        findTelemetryWriteFileOp(fileOps, "/node/lib/telemetry", "sdkTelemetryHeader.ts");
+        findWriteStringContent(fileOps, "/node/lib/telemetry", "sdkTelemetryHeader.ts");
     assertThat(sdkHeaderFile)
         .contains("SDK_TELEMETRY_HEADER_NAME = 'x-chargebee-sdk-telemetry'")
         .contains("SDK_TELEMETRY_FEATURES_KEY = 'f'");
 
     var sdkFeatureFile =
-        findTelemetryWriteFileOp(fileOps, "/node/lib/telemetry", "sdkTelemetryFeature.ts");
+        findWriteStringContent(fileOps, "/node/lib/telemetry", "sdkTelemetryFeature.ts");
     assertThat(sdkFeatureFile)
         .contains("TELEMETRY_ADAPTER = 'ta'")
         .contains("CUSTOM_TRANSPORT = 'ct'")
-        .contains("RETRY_CONFIG = 'rc'");
+        .contains("RETRY_CONFIG = 'rc'")
+        .contains("AUTH_PROVIDER = 'ap'");
 
     var sdkStateFile =
-        findTelemetryWriteFileOp(fileOps, "/node/lib/telemetry", "sdkTelemetryState.ts");
+        findWriteStringContent(fileOps, "/node/lib/telemetry", "sdkTelemetryState.ts");
     assertThat(sdkStateFile).contains("tryMarkEmitted()");
 
     var sdkEmitterFile =
-        findTelemetryWriteFileOp(fileOps, "/node/lib/telemetry", "sdkTelemetryEmitter.ts");
+        findWriteStringContent(fileOps, "/node/lib/telemetry", "sdkTelemetryEmitter.ts");
     assertThat(sdkEmitterFile)
         .contains("attachSdkTelemetryHeader")
         .contains("tryMarkEmitted()")
-        .contains("SdkTelemetryFeature.RETRY_CONFIG");
+        .contains("SdkTelemetryFeature.RETRY_CONFIG")
+        .contains("SdkTelemetryFeature.AUTH_PROVIDER");
 
-    var indexContent = findTelemetryWriteFileOp(fileOps, "/node/lib/telemetry", "index.ts");
+    var indexContent = findWriteStringContent(fileOps, "/node/lib/telemetry", "index.ts");
     assertThat(indexContent).contains("SDK_TELEMETRY_HEADER_NAME");
     assertThat(indexContent).contains("SdkTelemetryFeature");
     assertThat(indexContent).contains("attachSdkTelemetryHeader");
@@ -824,7 +826,89 @@ public class NodeV3Tests extends LanguageTests {
         .contains("module.exports.CHARGEBEE_TELEMETRY_PREFER_HEADER");
   }
 
-  private String findTelemetryWriteFileOp(
+  @Test
+  void shouldGenerateAuthModule() throws IOException {
+    var spec = buildSpec().done();
+    List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
+
+    assertCreateDirectoryFileOp(fileOps.get(15), "/node/lib", "/auth");
+    var authFiles =
+        List.of(
+            "types.ts",
+            "AuthError.ts",
+            "clock.ts",
+            "tokenEndpoint.ts",
+            "CachedTokenSource.ts",
+            "TokenAuthProvider.ts",
+            "ApiKeyAuthProvider.ts",
+            "index.ts",
+            "jose.ts",
+            "dpopProof.ts",
+            "DpopPresenter.ts",
+            "DpopTokenSource.ts",
+            "dpop.ts",
+            "clientAuth.ts",
+            "ClientCredentialsTokenSource.ts",
+            "oauth.ts");
+    for (int i = 0; i < authFiles.size(); i++) {
+      assertWriteStringContent(fileOps.get(16 + i), "/node/lib/auth", authFiles.get(i));
+    }
+
+    // The core (index and what it re-exports) must stay platform-neutral: it ships in the
+    // worker builds too. Only the dpop and oauth subpaths may use node:crypto.
+    for (var core :
+        List.of(
+            "types.ts",
+            "AuthError.ts",
+            "clock.ts",
+            "tokenEndpoint.ts",
+            "CachedTokenSource.ts",
+            "TokenAuthProvider.ts",
+            "index.ts")) {
+      assertThat(findWriteStringContent(fileOps, "/node/lib/auth", core))
+          .as(core)
+          .doesNotContain("node:crypto")
+          .doesNotContain("./jose.js")
+          .doesNotContain("process.env");
+    }
+    assertThat(findWriteStringContent(fileOps, "/node/lib/auth", "jose.ts"))
+        .contains("from 'node:crypto'");
+
+    // Providers come from named factory functions; no namespace objects.
+    assertThat(findWriteStringContent(fileOps, "/node/lib/auth", "index.ts"))
+        .contains("export function apiKeyAuth(apiKey: string): AuthProvider {")
+        .contains("return new ApiKeyAuthProvider(apiKey);")
+        .doesNotContain("export const Auth");
+    assertThat(findWriteStringContent(fileOps, "/node/lib/auth", "dpop.ts"))
+        .contains("export function dpopAuth(options: DpopAuthOptions): AuthProvider {")
+        .contains("export function dpopConfigFromEnv(")
+        .contains("CHARGEBEE_DPOP_KEY")
+        .contains("CHARGEBEE_DPOP_TOKEN_URL")
+        .contains("CHARGEBEE_HOST_SUFFIX")
+        .doesNotContain("export const Auth");
+    assertThat(findWriteStringContent(fileOps, "/node/lib/auth", "oauth.ts"))
+        .contains("export function oauthClientCredentials(")
+        .contains("clientSecretBasic")
+        .contains("clientSecretPost")
+        .contains("privateKeyJwt")
+        .doesNotContain("export const Auth");
+    assertThat(findWriteStringContent(fileOps, "/node/lib/auth", "AuthError.ts"))
+        .contains("INVALID_AUTH_CONFIG: 'invalid_auth_config'")
+        .contains("TOKEN_ENDPOINT_UNREACHABLE: 'token_endpoint_unreachable'")
+        .contains("INVALID_TOKEN_RESPONSE: 'invalid_token_response'")
+        .contains("TOKEN_RATE_LIMITED: 'token_rate_limited'");
+
+    assertThat(findWriteStringContent(fileOps, "/node/lib", "chargebee.esm.ts"))
+        .contains(
+            "export { apiKeyAuth, AuthError, AuthErrorCode, BearerPresenter, CachedTokenSource,"
+                + " TokenAuthProvider } from './auth/index.js';")
+        .contains("export type { AccessToken, AuthContext, AuthProvider,");
+    assertThat(findWriteStringContent(fileOps, "/node/lib", "chargebee.cjs.ts"))
+        .contains("module.exports.apiKeyAuth = apiKeyAuth;")
+        .contains("module.exports.AuthError = AuthError;");
+  }
+
+  private String findWriteStringContent(
       List<FileOp> fileOps, String expectedBaseFilePath, String expectedFileName) {
     return fileOps.stream()
         .filter(op -> op instanceof FileOp.WriteString)
@@ -835,11 +919,10 @@ public class NodeV3Tests extends LanguageTests {
                     && op.fileName.equals(expectedFileName))
         .map(op -> op.fileContent)
         .findFirst()
-        .orElseThrow(
-            () -> new AssertionError("Expected telemetry file not found: " + expectedFileName));
+        .orElseThrow(() -> new AssertionError("Expected file not found: " + expectedFileName));
   }
 
-  private String assertTelemetryWriteFileOp(
+  private String assertWriteStringContent(
       FileOp fileOp, String expectedBaseFilePath, String expectedFileName) {
     assertThat(fileOp).isInstanceOf(FileOp.WriteString.class);
     var writeStringFileOp = (FileOp.WriteString) fileOp;
@@ -865,7 +948,7 @@ public class NodeV3Tests extends LanguageTests {
             .done();
 
     List<FileOp> fileOps = node.generate("/node/lib/resources", spec);
-    assertThat(fileOps).hasSize(15);
+    assertThat(fileOps).hasSize(32);
     assertWriteStringFileOp(
         fileOps.get(0),
         "/node/lib/resources",

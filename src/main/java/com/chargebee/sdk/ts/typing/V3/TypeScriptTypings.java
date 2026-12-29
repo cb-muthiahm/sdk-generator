@@ -31,6 +31,15 @@ public class TypeScriptTypings extends Language {
           .file("telemetryOtel.d.ts.hbs", "otel.d.ts")
           .build();
 
+  /** Typings of the Node-only `chargebee/auth/oauth` and `chargebee/auth/dpop` entries. */
+  private static final RuntimeModule AUTH =
+      RuntimeModule.builder("auth")
+          .templates("ts/typings/v3/auth")
+          .outputTo("/auth")
+          .file("oauth.d.ts")
+          .file("dpop.d.ts")
+          .build();
+
   protected final String[] hiddenOverride = {"media"};
   public static final String HOSTED_PAGE = "HostedPage";
   public static final String EVENT = "Event";
@@ -77,6 +86,7 @@ public class TypeScriptTypings extends Language {
     fileOps.add(generateFilterFile(outputDirectoryPath + resourcesDirectoryPath));
 
     fileOps.addAll(runtimeModuleFileOps(TELEMETRY, outputDirectoryPath));
+    fileOps.addAll(runtimeModuleFileOps(AUTH, outputDirectoryPath));
 
     boolean hasContentFilter = resourceNamesList.stream().anyMatch(contentFilterResource::contains);
     if (hasContentFilter) {
@@ -201,7 +211,7 @@ public class TypeScriptTypings extends Language {
 
   @Override
   protected List<RuntimeModule> runtimeModules() {
-    return List.of(TELEMETRY);
+    return List.of(TELEMETRY, AUTH);
   }
 
   @Override

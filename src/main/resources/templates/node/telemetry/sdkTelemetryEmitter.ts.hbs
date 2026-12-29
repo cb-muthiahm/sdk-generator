@@ -18,6 +18,7 @@ export type SdkTelemetryEnv = {
   telemetryAdapter?: TelemetryAdapter;
   httpClientIsCustom?: boolean;
   retryConfig?: { enabled?: boolean };
+  authProvider?: unknown;
 };
 
 /** Mutable request-header map used when attaching the telemetry header. */
@@ -65,6 +66,9 @@ function resolveFeatures(env: SdkTelemetryEnv): SdkTelemetryFeature[] {
   }
   if (isRetryConfigActive(env)) {
     features.push(SdkTelemetryFeature.RETRY_CONFIG);
+  }
+  if (env.authProvider !== undefined) {
+    features.push(SdkTelemetryFeature.AUTH_PROVIDER);
   }
   return features;
 }

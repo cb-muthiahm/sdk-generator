@@ -27,6 +27,33 @@ public class NodeV3 extends Language {
           .file("sdkTelemetryEmitter.ts")
           .build();
 
+  /**
+   * Pluggable request auth. The core files are exported from the main entry and use no crypto;
+   * oauth.ts and dpop.ts are the Node-only `chargebee/auth/oauth` and `chargebee/auth/dpop`
+   * entries. The contract all SDKs follow is docs/auth-provider-contract.yaml.
+   */
+  private static final RuntimeModule AUTH =
+      RuntimeModule.builder("auth")
+          .templates("node/auth")
+          .outputTo("/auth")
+          .file("types.ts")
+          .file("AuthError.ts")
+          .file("clock.ts")
+          .file("tokenEndpoint.ts")
+          .file("CachedTokenSource.ts")
+          .file("TokenAuthProvider.ts")
+          .file("ApiKeyAuthProvider.ts")
+          .file("index.ts")
+          .file("jose.ts")
+          .file("dpopProof.ts")
+          .file("DpopPresenter.ts")
+          .file("DpopTokenSource.ts")
+          .file("dpop.ts")
+          .file("clientAuth.ts")
+          .file("ClientCredentialsTokenSource.ts")
+          .file("oauth.ts")
+          .build();
+
   protected final String[] hiddenOverride = {"media"};
 
   @Override
@@ -68,6 +95,7 @@ public class NodeV3 extends Language {
       fileOps.add(
           new FileOp.WriteString(parentDirectoryPath, "chargebee.cjs.ts", cjsTemplate.apply("")));
       fileOps.addAll(runtimeModuleFileOps(TELEMETRY, parentDirectoryPath));
+      fileOps.addAll(runtimeModuleFileOps(AUTH, parentDirectoryPath));
     }
 
     return fileOps;
@@ -89,7 +117,7 @@ public class NodeV3 extends Language {
 
   @Override
   protected List<RuntimeModule> runtimeModules() {
-    return List.of(TELEMETRY);
+    return List.of(TELEMETRY, AUTH);
   }
 
   @Override
