@@ -6,6 +6,7 @@ import com.chargebee.openapi.*;
 import com.chargebee.openapi.Error;
 import com.chargebee.sdk.FileOp;
 import com.chargebee.sdk.Language;
+import com.chargebee.sdk.common.runtime.RuntimeModule;
 import com.chargebee.sdk.php.v4.generators.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.jknack.handlebars.Template;
@@ -14,6 +15,18 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public class PHP_V4 extends Language {
+  private static final RuntimeModule TELEMETRY =
+      RuntimeModule.builder("telemetry")
+          .templates("php/telemetry")
+          .outputTo("/Telemetry")
+          .file("TelemetryAttributeKeys.php")
+          .file("RequestTelemetryContext.php")
+          .file("RequestTelemetryError.php")
+          .file("RequestTelemetryResult.php")
+          .file("TelemetryAdapter.php")
+          .file("TelemetrySupport.php")
+          .build();
+
   protected final String[] hiddenOverride = {"media"};
   private final ObjectMapper objectMapper;
   private Map<String, FileGenerator> generators;
@@ -33,20 +46,12 @@ public class PHP_V4 extends Language {
         Map.entry(CHARGEBEE_CLIENT, "/templates/php/v4/chargebeeClient.php.hbs"),
         Map.entry(LIST_RESPONSE_OBJECT, "/templates/php/v4/listResponseObject.php.hbs"),
         Map.entry(ACTION_CONTRACT, "/templates/php/v4/actionContract.php.hbs"),
-        Map.entry(EXCEPTION, "/templates/php/v4/exception.php.hbs"),
-        Map.entry(
-            "telemetryAttributeKeys",
-            "/templates/php/telemetry/TelemetryAttributeKeys.php.hbs"),
-        Map.entry(
-            "telemetryRequestContext",
-            "/templates/php/telemetry/RequestTelemetryContext.php.hbs"),
-        Map.entry(
-            "telemetryRequestError", "/templates/php/telemetry/RequestTelemetryError.php.hbs"),
-        Map.entry(
-            "telemetryRequestResult",
-            "/templates/php/telemetry/RequestTelemetryResult.php.hbs"),
-        Map.entry("telemetryAdapter", "/templates/php/telemetry/TelemetryAdapter.php.hbs"),
-        Map.entry("telemetrySupport", "/templates/php/telemetry/TelemetrySupport.php.hbs"));
+        Map.entry(EXCEPTION, "/templates/php/v4/exception.php.hbs"));
+  }
+
+  @Override
+  protected List<RuntimeModule> runtimeModules() {
+    return List.of(TELEMETRY);
   }
 
   private Map<String, FileGenerator> initializeGenerators() {
@@ -95,37 +100,7 @@ public class PHP_V4 extends Language {
             .get("actionContract")
             .generate(outputPath + "/Actions/Contracts", filteredResources));
     fileOps.addAll(generateExceptionFiles(outputPath + "/Exceptions", errors));
-    fileOps.addAll(generateTelemetryFiles(outputPath));
-    return fileOps;
-  }
-
-  private List<FileOp> generateTelemetryFiles(String outputPath) throws IOException {
-    final String telemetryDir = outputPath + "/Telemetry";
-    final String[] telemetryFiles = {
-      "TelemetryAttributeKeys.php",
-      "RequestTelemetryContext.php",
-      "RequestTelemetryError.php",
-      "RequestTelemetryResult.php",
-      "TelemetryAdapter.php",
-      "TelemetrySupport.php"
-    };
-    final String[] templateKeys = {
-      "telemetryAttributeKeys",
-      "telemetryRequestContext",
-      "telemetryRequestError",
-      "telemetryRequestResult",
-      "telemetryAdapter",
-      "telemetrySupport"
-    };
-
-    List<FileOp> fileOps = new ArrayList<>();
-    fileOps.add(new FileOp.CreateDirectory(telemetryDir, ""));
-
-    for (int i = 0; i < telemetryFiles.length; i++) {
-      Template template = getTemplateContent(templateKeys[i]);
-      fileOps.add(new FileOp.WriteString(telemetryDir, telemetryFiles[i], template.apply("")));
-    }
-
+    fileOps.addAll(runtimeModuleFileOps(TELEMETRY, outputPath));
     return fileOps;
   }
 

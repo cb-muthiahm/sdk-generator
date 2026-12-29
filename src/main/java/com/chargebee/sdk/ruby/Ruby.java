@@ -9,6 +9,7 @@ import com.chargebee.openapi.Resource;
 import com.chargebee.openapi.Spec;
 import com.chargebee.sdk.FileOp;
 import com.chargebee.sdk.Language;
+import com.chargebee.sdk.common.runtime.RuntimeModule;
 import com.github.jknack.handlebars.Template;
 import com.google.common.base.CaseFormat;
 import java.io.IOException;
@@ -21,6 +22,18 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class Ruby extends Language {
+  private static final RuntimeModule TELEMETRY =
+      RuntimeModule.builder("telemetry")
+          .templates("ruby/telemetry")
+          .outputTo("/telemetry")
+          .file("telemetry_attribute_keys.rb")
+          .file("request_telemetry_context.rb")
+          .file("request_telemetry_error.rb")
+          .file("request_telemetry_result.rb")
+          .file("telemetry_adapter.rb")
+          .file("telemetry_support.rb")
+          .build();
+
   protected final String[] hiddenOverride = {"media", "business_entity_change"};
 
   @Override
@@ -38,39 +51,9 @@ public class Ruby extends Language {
     fileOps.add(createModelsDirectory);
     fileOps.addAll(generateResourceFiles(outputDirectoryPath + modelsDirectoryPath, resources));
     fileOps.add(generateResultFile(outputDirectoryPath, resources));
-    fileOps.addAll(generateTelemetryFiles(outputDirectoryPath));
+    fileOps.addAll(runtimeModuleFileOps(TELEMETRY, outputDirectoryPath));
     fileOps.add(generateChargebeeFile(outputDirectoryPath, resources));
     //    fileOps.add(generateExeptionFile(outputDirectoryPath, exceptionsResources));
-
-    return fileOps;
-  }
-
-  private List<FileOp> generateTelemetryFiles(String outputDirectoryPath) throws IOException {
-    final String telemetryDir = outputDirectoryPath + "/telemetry";
-    final String[] telemetryFiles = {
-      "telemetry_attribute_keys.rb",
-      "request_telemetry_context.rb",
-      "request_telemetry_error.rb",
-      "request_telemetry_result.rb",
-      "telemetry_adapter.rb",
-      "telemetry_support.rb"
-    };
-    final String[] templateKeys = {
-      "telemetryAttributeKeys",
-      "telemetryRequestContext",
-      "telemetryRequestError",
-      "telemetryRequestResult",
-      "telemetryAdapter",
-      "telemetrySupport"
-    };
-
-    List<FileOp> fileOps = new ArrayList<>();
-    fileOps.add(new FileOp.CreateDirectory(telemetryDir, ""));
-
-    for (int i = 0; i < telemetryFiles.length; i++) {
-      Template template = getTemplateContent(templateKeys[i]);
-      fileOps.add(new FileOp.WriteString(telemetryDir, telemetryFiles[i], template.apply("")));
-    }
 
     return fileOps;
   }
@@ -90,13 +73,12 @@ public class Ruby extends Language {
         Map.entry("models.resource", "/templates/ruby/models.resource.rb.hbs"),
         Map.entry("result", "/templates/ruby/result.rb.hbs"),
         Map.entry("errors", "/templates/ruby/errors.rb.hbs"),
-        Map.entry("chargebee", "/templates/ruby/chargebee.rb.hbs"),
-        Map.entry("telemetryAttributeKeys", "/templates/ruby/telemetry/telemetry_attribute_keys.rb.hbs"),
-        Map.entry("telemetryRequestContext", "/templates/ruby/telemetry/request_telemetry_context.rb.hbs"),
-        Map.entry("telemetryRequestError", "/templates/ruby/telemetry/request_telemetry_error.rb.hbs"),
-        Map.entry("telemetryRequestResult", "/templates/ruby/telemetry/request_telemetry_result.rb.hbs"),
-        Map.entry("telemetryAdapter", "/templates/ruby/telemetry/telemetry_adapter.rb.hbs"),
-        Map.entry("telemetrySupport", "/templates/ruby/telemetry/telemetry_support.rb.hbs"));
+        Map.entry("chargebee", "/templates/ruby/chargebee.rb.hbs"));
+  }
+
+  @Override
+  protected List<RuntimeModule> runtimeModules() {
+    return List.of(TELEMETRY);
   }
 
   private List<FileOp> generateResourceFiles(String outDirectoryPath, List<Resource> resources)

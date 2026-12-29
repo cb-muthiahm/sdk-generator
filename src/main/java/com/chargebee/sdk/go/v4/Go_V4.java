@@ -20,6 +20,7 @@ import com.chargebee.sdk.Language;
 import com.chargebee.sdk.common.ActionAssist;
 import com.chargebee.sdk.common.GlobalEnum;
 import com.chargebee.sdk.common.ResourceAssist;
+import com.chargebee.sdk.common.runtime.RuntimeModule;
 import com.chargebee.sdk.dotnet.models.OperationRequest;
 import com.chargebee.sdk.dotnet.models.OperationRequestParameter;
 import com.chargebee.sdk.go.v4.model.InputSubResParam;
@@ -36,6 +37,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Go_V4 extends Language {
+  private static final RuntimeModule TELEMETRY =
+      RuntimeModule.builder("telemetry")
+          .templates("go/telemetry")
+          .outputTo("/telemetry")
+          .file("attribute_keys.go")
+          .file("request_telemetry_context.go")
+          .file("request_telemetry_error.go")
+          .file("request_telemetry_result.go")
+          .file("telemetry_adapter.go")
+          .file("telemetry_support.go")
+          .build();
 
   Resource activeResource;
 
@@ -125,7 +137,7 @@ public class Go_V4 extends Language {
 
     fileOps.add(new FileOp.CreateDirectory(outputDirectoryPath, ""));
     fileOps.add(generateGlobalEnumFiles(outputDirectoryPath, spec));
-    fileOps.addAll(generateTelemetryFiles(outputDirectoryPath));
+    fileOps.addAll(runtimeModuleFileOps(TELEMETRY, outputDirectoryPath));
     fileOps.addAll(generateServices(outputDirectoryPath, resources));
     fileOps.addAll(genModels(outputDirectoryPath, resources, spec));
     fileOps.add(generateClientFile(outputDirectoryPath));
@@ -137,36 +149,6 @@ public class Go_V4 extends Language {
       fileOps.addAll(
           WebhookGenerator.generate(
               outputDirectoryPath, spec, parserTemplate, contentTemplate, handlerTemplate));
-    }
-
-    return fileOps;
-  }
-
-  private List<FileOp> generateTelemetryFiles(String outputDirectoryPath) throws IOException {
-    final String telemetryDir = outputDirectoryPath + "/telemetry";
-    final String[] telemetryFiles = {
-      "attribute_keys.go",
-      "request_telemetry_context.go",
-      "request_telemetry_error.go",
-      "request_telemetry_result.go",
-      "telemetry_adapter.go",
-      "telemetry_support.go"
-    };
-    final String[] templateKeys = {
-      "telemetryAttributeKeys",
-      "telemetryRequestContext",
-      "telemetryRequestError",
-      "telemetryRequestResult",
-      "telemetryAdapter",
-      "telemetrySupport"
-    };
-
-    List<FileOp> fileOps = new ArrayList<>();
-    fileOps.add(new FileOp.CreateDirectory(telemetryDir, ""));
-
-    for (int i = 0; i < telemetryFiles.length; i++) {
-      Template template = getTemplateContent(templateKeys[i]);
-      fileOps.add(new FileOp.WriteString(telemetryDir, telemetryFiles[i], template.apply("")));
     }
 
     return fileOps;
@@ -506,16 +488,12 @@ public class Go_V4 extends Language {
         Map.entry("exceptions", "/templates/go/v4/api_error.go.hbs"),
         Map.entry("webhook", "/templates/go/v4/webhook.go.hbs"),
         Map.entry("webhookContent", "/templates/go/v4/webhookContent.go.hbs"),
-        Map.entry("webhookHandler", "/templates/go/v4/webhookHandler.go.hbs"),
-        Map.entry("telemetryAttributeKeys", "/templates/go/telemetry/attribute_keys.go.hbs"),
-        Map.entry(
-            "telemetryRequestContext", "/templates/go/telemetry/request_telemetry_context.go.hbs"),
-        Map.entry(
-            "telemetryRequestError", "/templates/go/telemetry/request_telemetry_error.go.hbs"),
-        Map.entry(
-            "telemetryRequestResult", "/templates/go/telemetry/request_telemetry_result.go.hbs"),
-        Map.entry("telemetryAdapter", "/templates/go/telemetry/telemetry_adapter.go.hbs"),
-        Map.entry("telemetrySupport", "/templates/go/telemetry/telemetry_support.go.hbs"));
+        Map.entry("webhookHandler", "/templates/go/v4/webhookHandler.go.hbs"));
+  }
+
+  @Override
+  protected List<RuntimeModule> runtimeModules() {
+    return List.of(TELEMETRY);
   }
 
   private FileOp generateClientFile(String outputDirectoryPath) throws IOException {

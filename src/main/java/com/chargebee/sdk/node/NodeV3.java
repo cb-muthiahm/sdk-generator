@@ -4,12 +4,29 @@ import com.chargebee.openapi.Resource;
 import com.chargebee.openapi.Spec;
 import com.chargebee.sdk.FileOp;
 import com.chargebee.sdk.Language;
+import com.chargebee.sdk.common.runtime.RuntimeModule;
 import com.chargebee.sdk.node.webhook.WebhookGenerator;
 import com.github.jknack.handlebars.Template;
 import java.io.IOException;
 import java.util.*;
 
 public class NodeV3 extends Language {
+  private static final RuntimeModule TELEMETRY =
+      RuntimeModule.builder("telemetry")
+          .templates("node/telemetry")
+          .outputTo("/telemetry")
+          .file("types.ts")
+          .file("chargebeeTelemetryHeaderParser.ts")
+          .file("TelemetryAdapter.ts")
+          .file("index.ts")
+          .file("otel.ts")
+          .file("sdkTelemetryHeader.ts")
+          .file("sdkTelemetryFeature.ts")
+          .file("sdkTelemetryState.ts")
+          .file("sdkTelemetryHeaderBuilder.ts")
+          .file("sdkTelemetryEmitter.ts")
+          .build();
+
   protected final String[] hiddenOverride = {"media"};
 
   @Override
@@ -50,7 +67,7 @@ public class NodeV3 extends Language {
           new FileOp.WriteString(parentDirectoryPath, "chargebee.esm.ts", esmTemplate.apply("")));
       fileOps.add(
           new FileOp.WriteString(parentDirectoryPath, "chargebee.cjs.ts", cjsTemplate.apply("")));
-      fileOps.addAll(generateTelemetryFiles(parentDirectoryPath));
+      fileOps.addAll(runtimeModuleFileOps(TELEMETRY, parentDirectoryPath));
     }
 
     return fileOps;
@@ -67,64 +84,17 @@ public class NodeV3 extends Language {
     templates.put("webhookErrors", "/templates/node/webhook_errors.ts.hbs");
     templates.put("chargebeeEsm", "/templates/node/chargebee_esm.ts.hbs");
     templates.put("chargebeeCjs", "/templates/node/chargebee_cjs.ts.hbs");
-    templates.put("telemetryTypes", "/templates/node/telemetry/types.ts.hbs");
-    templates.put(
-        "telemetryAdapter", "/templates/node/telemetry/TelemetryAdapter.ts.hbs");
-    templates.put("telemetryIndex", "/templates/node/telemetry/index.ts.hbs");
-    templates.put("telemetryOtel", "/templates/node/telemetry/otel.ts.hbs");
-    templates.put(
-        "telemetryHeaderParser", "/templates/node/telemetry/chargebeeTelemetryHeaderParser.ts.hbs");
-    templates.put(
-        "sdkTelemetryHeader", "/templates/node/telemetry/sdkTelemetryHeader.ts.hbs");
-    templates.put(
-        "sdkTelemetryFeature", "/templates/node/telemetry/sdkTelemetryFeature.ts.hbs");
-    templates.put(
-        "sdkTelemetryState", "/templates/node/telemetry/sdkTelemetryState.ts.hbs");
-    templates.put(
-        "sdkTelemetryHeaderBuilder",
-        "/templates/node/telemetry/sdkTelemetryHeaderBuilder.ts.hbs");
-    templates.put(
-        "sdkTelemetryEmitter", "/templates/node/telemetry/sdkTelemetryEmitter.ts.hbs");
     return templates;
   }
 
-  private List<FileOp> generateTelemetryFiles(String parentDirectoryPath) throws IOException {
-    final String telemetryDirectoryPath = "/telemetry";
-    List<FileOp> fileOps = new ArrayList<>();
-    fileOps.add(new FileOp.CreateDirectory(parentDirectoryPath, telemetryDirectoryPath));
+  @Override
+  protected List<RuntimeModule> runtimeModules() {
+    return List.of(TELEMETRY);
+  }
 
-    final String[] telemetryFiles = {
-      "types.ts",
-      "chargebeeTelemetryHeaderParser.ts",
-      "TelemetryAdapter.ts",
-      "index.ts",
-      "otel.ts",
-      "sdkTelemetryHeader.ts",
-      "sdkTelemetryFeature.ts",
-      "sdkTelemetryState.ts",
-      "sdkTelemetryHeaderBuilder.ts",
-      "sdkTelemetryEmitter.ts"
-    };
-    final String[] templateKeys = {
-      "telemetryTypes",
-      "telemetryHeaderParser",
-      "telemetryAdapter",
-      "telemetryIndex",
-      "telemetryOtel",
-      "sdkTelemetryHeader",
-      "sdkTelemetryFeature",
-      "sdkTelemetryState",
-      "sdkTelemetryHeaderBuilder",
-      "sdkTelemetryEmitter"
-    };
-
-    String telemetryPath = parentDirectoryPath + telemetryDirectoryPath;
-    for (int i = 0; i < telemetryFiles.length; i++) {
-      Template template = getTemplateContent(templateKeys[i]);
-      fileOps.add(new FileOp.WriteString(telemetryPath, telemetryFiles[i], template.apply("")));
-    }
-
-    return fileOps;
+  @Override
+  protected FileOp runtimeModuleDirectory(String basePath, String outputDirectory) {
+    return new FileOp.CreateDirectory(basePath, outputDirectory);
   }
 
   private FileOp generateApiEndpointsFile(String resourcesDirectoryPath, List<Resource> resources)
