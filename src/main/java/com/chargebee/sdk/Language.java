@@ -8,6 +8,7 @@ import com.chargebee.openapi.Error;
 import com.chargebee.openapi.Resource;
 import com.chargebee.openapi.Spec;
 import com.chargebee.openapi.parameter.Response;
+import com.chargebee.sdk.common.runtime.RuntimeModule;
 import com.chargebee.sdk.responseHelper.ResponseHelper;
 import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.Template;
@@ -93,6 +94,43 @@ public abstract class Language implements DataType {
       templateContents.put(
           entry.getKey(), handlebars.compileInline(readResourceFileContent(entry.getValue())));
     }
+    for (RuntimeModule module : runtimeModules()) {
+      for (RuntimeModule.File file : module.files()) {
+        templateContents.put(
+            module.templateKey(file),
+            handlebars.compileInline(readResourceFileContent(module.templatePath(file))));
+      }
+    }
+  }
+
+  /** The runtime modules this language ships; their templates are loaded with the others. */
+  protected List<RuntimeModule> runtimeModules() {
+    return List.of();
+  }
+
+  /**
+   * Creates {@code module}'s directory under {@code basePath}, then writes its files in order, each
+   * rendered from its template and passed through the module's post-processor.
+   */
+  protected final List<FileOp> runtimeModuleFileOps(RuntimeModule module, String basePath)
+      throws IOException {
+    String directory = basePath + module.outputDirectory();
+    List<FileOp> fileOps = new ArrayList<>();
+    fileOps.add(runtimeModuleDirectory(basePath, module.outputDirectory()));
+    for (RuntimeModule.File file : module.files()) {
+      String content = getTemplateContent(module.templateKey(file)).apply("");
+      fileOps.add(
+          new FileOp.WriteString(directory, file.output(), module.postProcessor().apply(content)));
+    }
+    return fileOps;
+  }
+
+  /**
+   * How a runtime module's directory is recorded: as the full path by default. Node targets record
+   * it relative to their parent path instead; both create the same directory.
+   */
+  protected FileOp runtimeModuleDirectory(String basePath, String outputDirectory) {
+    return new FileOp.CreateDirectory(basePath + outputDirectory, "");
   }
 
   private String readResourceFileContent(String filePath) throws IOException {

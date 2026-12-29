@@ -14,6 +14,7 @@ import com.chargebee.openapi.Resource;
 import com.chargebee.openapi.parameter.Response;
 import com.chargebee.sdk.FileOp;
 import com.chargebee.sdk.Language;
+import com.chargebee.sdk.common.runtime.RuntimeModule;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.jknack.handlebars.Template;
 import com.google.common.base.CaseFormat;
@@ -23,6 +24,13 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public class TypeScriptTypings extends Language {
+  private static final RuntimeModule TELEMETRY =
+      RuntimeModule.builder("telemetry")
+          .templates("ts/typings/v3")
+          .outputTo("/telemetry")
+          .file("telemetryOtel.d.ts.hbs", "otel.d.ts")
+          .build();
+
   protected final String[] hiddenOverride = {"media"};
   public static final String HOSTED_PAGE = "HostedPage";
   public static final String EVENT = "Event";
@@ -68,9 +76,7 @@ public class TypeScriptTypings extends Language {
     fileOps.add(generateIndexFile(outputDirectoryPath, resources));
     fileOps.add(generateFilterFile(outputDirectoryPath + resourcesDirectoryPath));
 
-    String telemetryDirectoryPath = "/telemetry";
-    fileOps.add(new FileOp.CreateDirectory(outputDirectoryPath, telemetryDirectoryPath));
-    fileOps.add(generateTelemetryOtelFile(outputDirectoryPath + telemetryDirectoryPath));
+    fileOps.addAll(runtimeModuleFileOps(TELEMETRY, outputDirectoryPath));
 
     boolean hasContentFilter = resourceNamesList.stream().anyMatch(contentFilterResource::contains);
     if (hasContentFilter) {
@@ -190,9 +196,17 @@ public class TypeScriptTypings extends Language {
         "content",
         "/templates/ts/typings/v3/content.d.ts.hbs",
         "webhookContent",
-        "/templates/ts/typings/v3/webhookContent.d.ts.hbs",
-        "telemetryOtel",
-        "/templates/ts/typings/v3/telemetryOtel.d.ts.hbs");
+        "/templates/ts/typings/v3/webhookContent.d.ts.hbs");
+  }
+
+  @Override
+  protected List<RuntimeModule> runtimeModules() {
+    return List.of(TELEMETRY);
+  }
+
+  @Override
+  protected FileOp runtimeModuleDirectory(String basePath, String outputDirectory) {
+    return new FileOp.CreateDirectory(basePath, outputDirectory);
   }
 
   private FileOp generateIndexFile(String outputDirectoryPath, List<Resource> resources)
@@ -208,12 +222,6 @@ public class TypeScriptTypings extends Language {
   private FileOp generateFilterFile(String resourcesDirectoryPath) throws IOException {
     Template indexTemplate = getTemplateContent("filter");
     return new FileOp.WriteString(resourcesDirectoryPath, "filter.d.ts", indexTemplate.apply(""));
-  }
-
-  private FileOp generateTelemetryOtelFile(String telemetryDirectoryPath) throws IOException {
-    Template telemetryOtelTemplate = getTemplateContent("telemetryOtel");
-    return new FileOp.WriteString(
-        telemetryDirectoryPath, "otel.d.ts", telemetryOtelTemplate.apply(""));
   }
 
   private void addGlobalEnumIfMissing(Attribute attribute, List<Enum> globalEnums) {

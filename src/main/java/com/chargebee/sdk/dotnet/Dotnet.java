@@ -18,6 +18,7 @@ import com.chargebee.sdk.common.ActionAssist;
 import com.chargebee.sdk.common.AttributeAssistant;
 import com.chargebee.sdk.common.GlobalEnum;
 import com.chargebee.sdk.common.ResourceAssist;
+import com.chargebee.sdk.common.runtime.RuntimeModule;
 import com.chargebee.sdk.dotnet.models.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.jknack.handlebars.Template;
@@ -29,6 +30,17 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 
 public class Dotnet extends Language {
+  private static final RuntimeModule TELEMETRY =
+      RuntimeModule.builder("telemetry")
+          .templates("dotnet/telemetry")
+          .outputTo("/Telemetry")
+          .file("TelemetryAttributeKeys.cs")
+          .file("RequestTelemetryContext.cs")
+          .file("RequestTelemetryError.cs")
+          .file("RequestTelemetryResult.cs")
+          .file("ITelemetryAdapter.cs")
+          .file("TelemetrySupport.cs")
+          .build();
 
   private static final Set<String> LEGACY_ENTITY_REQUEST_OPERATIONS = Set.of(
       "Addon.Delete", "Addon.Retrieve", "Addon.Unarchive",
@@ -133,7 +145,7 @@ public class Dotnet extends Language {
     fileOps.addAll(
         generateResourceFiles(outputDirectoryPath + "/" + MODELS_DIRECTORY_PATH, resources));
     fileOps.add(generateResultFile(outputDirectoryPath + "/" + INTERNAL_DIRECTORY_PATH, resources));
-    fileOps.addAll(generateTelemetryFiles(outputDirectoryPath));
+    fileOps.addAll(runtimeModuleFileOps(TELEMETRY, outputDirectoryPath));
     //    fileOps.addAll(
     //        generateErrorExceptions(
     //            outputDirectoryPath + "/" + com.chargebee.sdk.java.Constants.EXCEPTIONS,
@@ -152,47 +164,12 @@ public class Dotnet extends Language {
         "resultBase",
         "/templates/dotnet/resultBase.cs.hbs",
         "exceptions",
-        "/templates/dotnet/exception.cs.hbs",
-        "telemetryAttributeKeys",
-        "/templates/dotnet/telemetry/TelemetryAttributeKeys.cs.hbs",
-        "telemetryRequestContext",
-        "/templates/dotnet/telemetry/RequestTelemetryContext.cs.hbs",
-        "telemetryRequestError",
-        "/templates/dotnet/telemetry/RequestTelemetryError.cs.hbs",
-        "telemetryRequestResult",
-        "/templates/dotnet/telemetry/RequestTelemetryResult.cs.hbs",
-        "telemetryAdapter",
-        "/templates/dotnet/telemetry/ITelemetryAdapter.cs.hbs",
-        "telemetrySupport",
-        "/templates/dotnet/telemetry/TelemetrySupport.cs.hbs");
+        "/templates/dotnet/exception.cs.hbs");
   }
 
-  private List<FileOp> generateTelemetryFiles(String outputDirectoryPath) throws IOException {
-    final String telemetryDir = outputDirectoryPath + "/Telemetry";
-    final String[] telemetryFiles = {
-      "TelemetryAttributeKeys.cs",
-      "RequestTelemetryContext.cs",
-      "RequestTelemetryError.cs",
-      "RequestTelemetryResult.cs",
-      "ITelemetryAdapter.cs",
-      "TelemetrySupport.cs"
-    };
-    final String[] templateKeys = {
-      "telemetryAttributeKeys",
-      "telemetryRequestContext",
-      "telemetryRequestError",
-      "telemetryRequestResult",
-      "telemetryAdapter",
-      "telemetrySupport"
-    };
-
-    List<FileOp> fileOps = new ArrayList<>();
-    fileOps.add(new FileOp.CreateDirectory(telemetryDir, ""));
-    for (int i = 0; i < telemetryFiles.length; i++) {
-      Template template = getTemplateContent(templateKeys[i]);
-      fileOps.add(new FileOp.WriteString(telemetryDir, telemetryFiles[i], template.apply("")));
-    }
-    return fileOps;
+  @Override
+  protected List<RuntimeModule> runtimeModules() {
+    return List.of(TELEMETRY);
   }
 
   private void addGlobalEnumIfMissing(Attribute attribute, List<Enum> globalEnums) {
